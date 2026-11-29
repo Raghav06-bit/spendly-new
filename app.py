@@ -8,6 +8,11 @@ from database.queries import (
     get_summary_stats,
     get_recent_transactions,
     get_category_breakdown,
+    create_expense,
+    get_expense_by_id,
+    update_expense,
+    delete_expense as db_delete_expense,
+    CATEGORIES,
 )
 
 app = Flask(__name__)
@@ -219,8 +224,8 @@ def profile():
     # Get summary stats
     summary = get_summary_stats(user_id, date_from_str, date_to_str)
 
-    # Get recent transactions (limit 10)
-    recent_transactions = get_recent_transactions(user_id, limit=10, date_from=date_from_str, date_to=date_to_str)
+    # Get all transactions (the template scrolls and shows 10 at a time)
+    recent_transactions = get_recent_transactions(user_id, limit=None, date_from=date_from_str, date_to=date_to_str)
 
     # Get category breakdown
     category_breakdown = get_category_breakdown(user_id, date_from_str, date_to_str)
@@ -259,6 +264,7 @@ def profile():
         except ValueError:
             date_str = t["date"]
         transactions.append((
+            t["id"],
             date_str,
             t["description"],
             t["category"],
@@ -297,19 +303,196 @@ def profile():
     )
 
 
-@app.route("/expenses/add")
+def _get_filter_params():
+    """Extract filter query params for redirect preservation."""
+    params = {}
+    date_from = request.args.get("date_from")
+    date_to = request.args.get("date_to")
+    preset = request.args.get("preset")
+    if date_from:
+        params["date_from"] = date_from
+    if date_to:
+        params["date_to"] = date_to
+    if preset:
+        params["preset"] = preset
+    return params
+
+
+def _validate_expense_form(form):
+    """Validate expense form data. Returns (error_dict, validated_data)."""
+    errors = {}
+    data = {}
+
+    # Amount validation
+    amount_str = form.get("amount", "").strip()
+    if not amount_str:
+        errors["amount"] = "Amount is required."
+    else:
+        try:
+            amount = float(amount_str)
+            if amount <= 0:
+                errors["amount"] = "Amount must be greater than zero."
+            elif round(amount, 2) != amount:
+                errors["amount"] = "Amount can have at most 2 decimal places."
+            else:
+                data["amount"] = amount
+        except ValueError:
+            errors["amount"] = "Amount must be a valid number."
+
+    # Category validation
+    category = form.get("category", "").strip()
+    if not category:
+        errors["category"] = "Category is required."
+    elif category not in CATEGORIES:
+        errors["category"] = "Invalid category selected."
+    else:
+        data["category"] = category
+
+    # Date validation
+    date_str = form.get("date", "").strip()
+    if not date_str:
+        errors["date"] = "Date is required."
+    else:
+        try:
+            date_obj = datetime.strptime(date_str, "%Y-%m-%d").date()
+            today = datetime.now().date()
+            if date_obj > today:
+                errors["date"] = "Date cannot be in the future."
+            else:
+                data["date"] = date_str
+        except ValueError:
+            errors["date"] = "Invalid date format."
+
+    # Description validation (optional)
+    description = form.get("description", "").strip()
+    if description:
+        if len(description) > 200:
+            errors["description"] = "Description must be 200 characters or less."
+        data["description"] = description
+    else:
+        data["description"] = None
+
+    return errors, data
+
+
+@app.route("/expenses/add", methods=["GET", "POST"])
 def add_expense():
-    return "Add expense — coming in Step 7"
+    if "user_id" not in session:
+        flash("Please sign in to add an expense.", "error")
+        return redirect(url_for("login"))
+
+    user_id = session["user_id"]
+    today = datetime.now().date().isoformat()
+
+    if request.method == "POST":
+        errors, data = _validate_expense_form(request.form)
+
+        if errors:
+            # Re-render form with errors and preserved input
+            return render_template(
+                "add_expense.html",
+                categories=CATEGORIES,
+                today=today,
+                errors=errors,
+                form_data=request.form,
+            )
+
+        # Create expense
+        expense_id = create_expense(
+            user_id,
+            data["amount"],
+            data["category"],
+            data["date"],
+            data["description"],
+        )
+
+        flash("Expense added successfully!", "success")
+        # Redirect to profile preserving filter params
+        return redirect(url_for("profile", **_get_filter_params()))
+
+    # GET request - show form
+    return render_template(
+        "add_expense.html",
+        categories=CATEGORIES,
+        today=today,
+        errors={},
+        form_data={},
+    )
 
 
-@app.route("/expenses/<int:id>/edit")
-def edit_expense(id):
-    return "Edit expense — coming in Step 8"
+@app.route("/expenses/<int:expense_id>/edit", methods=["GET", "POST"])
+def edit_expense(expense_id):
+    if "user_id" not in session:
+        flash("Please sign in to edit an expense.", "error")
+        return redirect(url_for("login"))
+
+    user_id = session["user_id"]
+
+    # Get expense with ownership check
+    expense = get_expense_by_id(expense_id, user_id)
+    if not expense:
+        flash("Expense not found.", "error")
+        return redirect(url_for("profile", **_get_filter_params()))
+
+    if request.method == "POST":
+        errors, data = _validate_expense_form(request.form)
+
+        if errors:
+            # Re-render form with errors and preserved input
+            return render_template(
+                "edit_expense.html",
+                expense=expense,
+                categories=CATEGORIES,
+                errors=errors,
+                form_data=request.form,
+            )
+
+        # Update expense
+        success = update_expense(
+            expense_id,
+            user_id,
+            data["amount"],
+            data["category"],
+            data["date"],
+            data["description"],
+        )
+
+        if success:
+            flash("Expense updated successfully!", "success")
+        else:
+            flash("Failed to update expense.", "error")
+
+        return redirect(url_for("profile", **_get_filter_params()))
+
+    # GET request - show pre-filled form
+    today = datetime.now().date().isoformat()
+    return render_template(
+        "edit_expense.html",
+        expense=expense,
+        categories=CATEGORIES,
+        today=today,
+        errors={},
+        form_data={},
+    )
 
 
-@app.route("/expenses/<int:id>/delete")
-def delete_expense(id):
-    return "Delete expense — coming in Step 9"
+@app.route("/expenses/<int:expense_id>/delete", methods=["POST"])
+def delete_expense(expense_id):
+    if "user_id" not in session:
+        flash("Please sign in to delete an expense.", "error")
+        return redirect(url_for("login"))
+
+    user_id = session["user_id"]
+
+    # Delete with ownership check
+    success = db_delete_expense(expense_id, user_id)
+
+    if success:
+        flash("Expense deleted successfully!", "success")
+    else:
+        flash("Expense not found.", "error")
+
+    return redirect(url_for("profile", **_get_filter_params()))
 
 
 if __name__ == "__main__":

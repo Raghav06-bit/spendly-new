@@ -131,6 +131,73 @@
         color: var(--accent);
     }
 
+    .action-buttons {
+        display: flex;
+        gap: 0.5rem;
+    }
+
+    .btn-action {
+        padding: 0.3rem 0.6rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        border-radius: var(--radius-sm);
+        cursor: pointer;
+        border: none;
+        transition: all 0.2s;
+        text-decoration: none;
+    }
+
+    .btn-action-edit {
+        background: var(--accent-light);
+        color: var(--accent);
+        border: 1px solid var(--accent);
+    }
+
+    .btn-action-edit:hover {
+        background: var(--accent);
+        color: var(--paper);
+    }
+
+    .btn-action-delete {
+        background: var(--danger-light);
+        color: var(--danger);
+        border: 1px solid var(--danger);
+    }
+
+    .btn-action-delete:hover {
+        background: var(--danger);
+        color: var(--paper);
+    }
+
+    .delete-form {
+        display: inline;
+        margin: 0;
+    }
+
+    .card-actions {
+        display: flex;
+        justify-content: flex-end;
+        margin: -2.5rem 0 1rem 0;
+    }
+
+    .btn-action-add {
+        display: inline-block;
+        padding: 0.4rem 0.9rem;
+        font-size: 0.8rem;
+        font-weight: 500;
+        background: var(--ink);
+        color: var(--paper);
+        border: 1px solid var(--ink);
+        border-radius: var(--radius-sm);
+        transition: all 0.2s;
+    }
+
+    .btn-action-add:hover {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--paper);
+    }
+
     .category-list {
         display: flex;
         flex-direction: column;
@@ -153,12 +220,28 @@
         font-weight: 500;
     }
 
+    .history-scroll {
+        max-height: 560px;
+        overflow-y: auto;
+    }
+
+    .history-scroll .history-table thead th {
+        position: sticky;
+        top: 0;
+        background: var(--paper-card);
+        z-index: 1;
+    }
+
     @media (max-width: 768px) {
         .profile-stats {
             grid-template-columns: 1fr;
         }
         .profile-grid {
             grid-template-columns: 1fr;
+        }
+        .card-actions {
+            justify-content: flex-start;
+            margin: 0 0 1rem 0;
         }
     }
 </style>
@@ -210,26 +293,40 @@
     <div class="profile-grid">
         <div class="profile-card">
             <h3 class="card-title">Recent transactions</h3>
-            <table class="history-table">
+            <div class="card-actions">
+                <a href="{{ url_for('add_expense', date_from=date_from, date_to=date_to, preset=active_preset) }}" class="btn-action btn-action-add">Add expense</a>
+            </div>
+            <div class="history-scroll">
+                <table class="history-table">
                 <thead>
                     <tr>
                         <th>Date</th>
                         <th>Description</th>
                         <th>Category</th>
                         <th>Amount</th>
+                        <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for transaction in transactions %}
                     <tr>
-                        <td>{{ transaction[0] }}</td>
                         <td>{{ transaction[1] }}</td>
-                        <td><span class="category-badge">{{ transaction[2] }}</span></td>
-                        <td>₹{{ transaction[3] }}</td>
+                        <td>{{ transaction[2] }}</td>
+                        <td><span class="category-badge">{{ transaction[3] }}</span></td>
+                        <td>₹{{ transaction[4] }}</td>
+                        <td>
+                            <div class="action-buttons">
+                                <a href="{{ url_for('edit_expense', expense_id=transaction[0], date_from=date_from, date_to=date_to, preset=active_preset) }}" class="btn-action btn-action-edit">Edit</a>
+                                <form method="POST" action="{{ url_for('delete_expense', expense_id=transaction[0], date_from=date_from, date_to=date_to, preset=active_preset) }}" class="delete-form" onsubmit="return confirm('Are you sure you want to delete this expense?');">
+                                    <button type="submit" class="btn-action btn-action-delete">Delete</button>
+                                </form>
+                            </div>
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
+            </div>
         </div>
 
         <div class="profile-card">

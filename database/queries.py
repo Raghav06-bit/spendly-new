@@ -2,6 +2,9 @@ from datetime import datetime
 from database.db import get_db
 
 
+CATEGORIES = ['Food', 'Transport', 'Bills', 'Health', 'Entertainment', 'Shopping', 'Other']
+
+
 def get_user_by_id(user_id):
     """Return user info dict with name, email, member_since for a given user_id."""
     conn = get_db()
@@ -74,7 +77,10 @@ def get_summary_stats(user_id, date_from=None, date_to=None):
 
 
 def get_recent_transactions(user_id, limit=10, date_from=None, date_to=None):
-    """Return list of recent transactions for a user, newest first."""
+    """Return list of recent transactions for a user, newest first.
+
+    Pass limit=None to return all matching transactions.
+    """
     conn = get_db()
     try:
         # Build date filter
@@ -83,18 +89,23 @@ def get_recent_transactions(user_id, limit=10, date_from=None, date_to=None):
         if date_from and date_to:
             date_filter = " AND date BETWEEN ? AND ?"
             params.extend([date_from, date_to])
-        params.append(limit)
+
+        limit_clause = ""
+        if limit is not None:
+            limit_clause = " LIMIT ?"
+            params.append(limit)
 
         rows = conn.execute(
-            f"SELECT date, description, category, amount "
+            f"SELECT id, date, description, category, amount "
             f"FROM expenses WHERE user_id = ?{date_filter} "
-            f"ORDER BY date DESC, id DESC LIMIT ?",
+            f"ORDER BY date DESC, id DESC{limit_clause}",
             params
         ).fetchall()
 
         transactions = []
         for row in rows:
             transactions.append({
+                "id": row["id"],
                 "date": row["date"],
                 "description": row["description"] or "",
                 "category": row["category"],
@@ -158,5 +169,62 @@ def get_category_breakdown(user_id, date_from=None, date_to=None):
                 i += 1
 
         return breakdown
+    finally:
+        conn.close()
+
+
+def create_expense(user_id, amount, category, date, description):
+    """Insert a new expense and return the new expense ID."""
+    conn = get_db()
+    try:
+        cursor = conn.execute(
+            "INSERT INTO expenses (user_id, amount, category, date, description) VALUES (?, ?, ?, ?, ?)",
+            (user_id, amount, category, date, description)
+        )
+        conn.commit()
+        return cursor.lastrowid
+    finally:
+        conn.close()
+
+
+def get_expense_by_id(expense_id, user_id):
+    """Return expense dict if found and owned by user, else None."""
+    conn = get_db()
+    try:
+        row = conn.execute(
+            "SELECT id, user_id, amount, category, date, description, created_at "
+            "FROM expenses WHERE id = ? AND user_id = ?",
+            (expense_id, user_id)
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def update_expense(expense_id, user_id, amount, category, date, description):
+    """Update an expense. Returns True if row was updated, False otherwise."""
+    conn = get_db()
+    try:
+        cursor = conn.execute(
+            "UPDATE expenses SET amount = ?, category = ?, date = ?, description = ? "
+            "WHERE id = ? AND user_id = ?",
+            (amount, category, date, description, expense_id, user_id)
+        )
+        conn.commit()
+        return cursor.rowcount > 0
+    finally:
+        conn.close()
+
+
+def delete_expense(expense_id, user_id):
+    """Delete an expense. Returns True if row was deleted, False otherwise."""
+    conn = get_db()
+    try:
+        cursor = conn.execute(
+            "DELETE FROM expenses WHERE id = ? AND user_id = ?",
+            (expense_id, user_id)
+        )
+        conn.commit()
+        return cursor.rowcount > 0
     finally:
         conn.close()

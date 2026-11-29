@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+
+{% block title %}Add expense — Spendly{% endblock %}
+
+{% block head %}
+<style>
+    .expense-form-section {
+        min-height: calc(100vh - 60px - 100px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 3rem 2rem;
+    }
+
+    .expense-form-container {
+        width: 100%;
+        max-width: var(--auth-width);
+    }
+
+    .expense-form-header {
+        text-align: center;
+        margin-bottom: 2rem;
+    }
+
+    .expense-form-title {
+        font-family: var(--font-display);
+        font-size: 2rem;
+        color: var(--ink);
+        margin-bottom: 0.5rem;
+    }
+
+    .expense-form-subtitle {
+        font-size: 0.9rem;
+        color: var(--ink-muted);
+    }
+
+    .expense-form-card {
+        background: var(--paper-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 2rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .form-error {
+        background: var(--danger-light);
+        color: var(--danger);
+        border: 1px solid #f5c6c2;
+        border-radius: var(--radius-sm);
+        padding: 0.75rem 1rem;
+        font-size: 0.875rem;
+        margin-bottom: 1.25rem;
+    }
+
+    .form-group { margin-bottom: 1.25rem; }
+
+    .form-group label {
+        display: block;
+        font-size: 0.85rem;
+        font-weight: 500;
+        color: var(--ink-soft);
+        margin-bottom: 0.4rem;
+    }
+
+    .form-input,
+    .form-select,
+    .form-textarea {
+        width: 100%;
+        padding: 0.6rem 0.875rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        font-family: var(--font-body);
+        font-size: 0.95rem;
+        color: var(--ink);
+        background: var(--paper);
+        outline: none;
+        transition: border-color 0.2s;
+    }
+
+    .form-input:focus,
+    .form-select:focus,
+    .form-textarea:focus { border-color: var(--accent); }
+
+    .form-input::placeholder { color: var(--ink-faint); }
+
+    .form-select { cursor: pointer; }
+
+    .form-textarea {
+        min-height: 100px;
+        resize: vertical;
+        line-height: 1.5;
+    }
+
+    .form-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1rem;
+    }
+
+    .btn-submit {
+        width: 100%;
+        padding: 0.7rem;
+        background: var(--ink);
+        color: var(--paper);
+        border: none;
+        border-radius: var(--radius-sm);
+        font-family: var(--font-body);
+        font-size: 0.95rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 0.2s;
+        margin-top: 0.5rem;
+    }
+
+    .btn-submit:hover { background: var(--accent); }
+
+    .form-cancel {
+        text-align: center;
+        margin-top: 1rem;
+        font-size: 0.875rem;
+        color: var(--ink-muted);
+    }
+
+    .form-cancel a {
+        color: var(--accent);
+        font-weight: 500;
+    }
+
+    .form-cancel a:hover { text-decoration: underline; }
+
+    @media (max-width: 600px) {
+        .form-row {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<section class="expense-form-section">
+    <div class="expense-form-container">
+
+        <div class="expense-form-header">
+            <h1 class="expense-form-title">Add expense</h1>
+            <p class="expense-form-subtitle">Record a new transaction</p>
+        </div>
+
+        <div class="expense-form-card">
+            {% if errors %}
+                {% for field, message in errors.items() %}
+                <div class="form-error">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('add_expense') }}">
+                <div class="form-group">
+                    <label for="amount">Amount <span style="color: var(--danger);">*</span></label>
+                    <input type="number"
+                           id="amount"
+                           name="amount"
+                           class="form-input"
+                           placeholder="0.00"
+                           step="0.01"
+                           min="0.01"
+                           required
+                           value="{{ form_data.get('amount', '') }}">
+                </div>
+
+                <div class="form-group">
+                    <label for="category">Category <span style="color: var(--danger);">*</span></label>
+                    <select id="category" name="category" class="form-select" required>
+                        <option value="" disabled {% if not form_data.get('category') %}selected{% endif %}>Select category</option>
+                        {% for cat in categories %}
+                        <option value="{{ cat }}" {% if form_data.get('category') == cat %}selected{% endif %}>{{ cat }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="date">Date <span style="color: var(--danger);">*</span></label>
+                        <input type="date"
+                               id="date"
+                               name="date"
+                               class="form-input"
+                               max="{{ today }}"
+                               required
+                               value="{{ form_data.get('date', today) }}">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="description">Description</label>
+                    <textarea id="description"
+                              name="description"
+                              class="form-textarea"
+                              placeholder="Optional note..."
+                              maxlength="200">{{ form_data.get('description', '') }}</textarea>
+                    <small style="color: var(--ink-faint); font-size: 0.75rem;">Max 200 characters</small>
+                </div>
+
+                <button type="submit" class="btn-submit">Add expense</button>
+            </form>
+
+            <p class="form-cancel">
+                <a href="{{ url_for('profile') }}">Cancel</a>
+            </p>
+        </div>
+
+    </div>
+</section>
+
+{% endblock %}
